@@ -14,14 +14,14 @@ export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 
 # Desktop displays (on outside Big Picture, off during Big Picture).
 # Names come from: kscreen-doctor -o
-DESKTOP_SCREENS=(DP-2 DP-4 DP-3)
+DESKTOP_SCREENS=(DP-2 DP-6 DP-5)
 
 # TV display (off on desktop, the only one on during Big Picture).
 TV=HDMI-A-1
 
 # Priority order of desktop displays when returning (the first = primary screen).
 # Format: "OUTPUT:PRIORITY" -- see README.
-SCREEN_PRIORITIES=(DP-2:1 DP-4:2 DP-3:3)
+SCREEN_PRIORITIES=(DP-2:1 DP-6:2 DP-5:3)
 
 # Prefix of the TV audio sink (GPU HDMI).
 # From: pw-dump | jq -r '.[] | select(.info.props."media.class"=="Audio/Sink") | .info.props."node.name"'
