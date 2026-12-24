@@ -95,12 +95,20 @@ pick_audio() {
 }
 
 # Back to desktop: turn displays on, turn TV off (HA + HDMI), restore order, desktop audio.
+# Returns failure if the switch doesn't actually stick -- kscreen-doctor can
+# reject an enable (e.g. "driver rejected the output configuration") while
+# still exiting 0, so the caller retries on the next loop iteration rather
+# than leaving a screen off with nothing to bring it back.
 go_desktop() {
     local o
     for o in "${DESKTOP_SCREENS[@]}"; do kscreen-doctor output.$o.enable; done
     sleep 1
     kscreen-doctor output.$TV.disable
     sleep 1
+    if ! desktop_applied; then
+        echo "go_desktop: switch didn't stick yet, will retry" >&2
+        return 1
+    fi
     sleep_tv
     local args=()
     for pair in "${SCREEN_PRIORITIES[@]}"; do
@@ -181,6 +189,19 @@ bigpicture_applied() {
     return 0
 }
 
+# True if every desktop screen is enabled AND $TV is disabled right now.
+# Mirrors bigpicture_applied() above -- see its comment.
+desktop_applied() {
+    local j o e
+    j=$(kscreen-doctor -j 2>/dev/null)
+    [ "$(echo "$j" | jq -r --arg n "$TV" '.outputs[]? | select(.name==$n) | .enabled')" = "false" ] || return 1
+    for o in "${DESKTOP_SCREENS[@]}"; do
+        e=$(echo "$j" | jq -r --arg n "$o" '.outputs[]? | select(.name==$n) | .enabled')
+        [ "$e" = "true" ] || return 1
+    done
+    return 0
+}
+
 # Switch to Big Picture: turn TV on, turn desktop displays off, TV audio.
 # Returns failure if the switch doesn't actually stick -- the TV output not
 # having reappeared yet, or (right after a fresh hotplug) KWin briefly
@@ -223,13 +244,10 @@ while true; do
         if [ "$state" = "bigpicture" ]; then
             missing=$((missing + 1))
             if [ $missing -ge $HYSTERESIS ]; then
-                go_desktop
-                state="desktop"
-                missing=0
+                go_desktop && { state="desktop"; missing=0; }
             fi
         elif [ "$state" != "desktop" ]; then
-            go_desktop
-            state="desktop"
+            go_desktop && state="desktop"
         fi
     fi
 
