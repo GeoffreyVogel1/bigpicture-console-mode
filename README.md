@@ -157,6 +157,18 @@ journalctl --user -u bigpicture-screens.service -f
   so it correctly plays on the TV.
 - **Nothing happens when launching Big Picture** → check that `bp_visible` actually detects
   the window (the `kdotool` command in the "title" section above).
+- **`applying config failed! ... I18N_EXCESS_ARGUMENTS_SUPPLIED`, or only some displays
+  switch (e.g. one desktop screen comes back on, or the TV never turns on)** → some
+  GPUs/drivers can only drive a limited number of **simultaneous active outputs** (e.g. 3).
+  If `TV` + all of `DESKTOP_SCREENS` exceeds that limit, briefly enabling one before
+  disabling another gets rejected outright. `go_bigpicture()`/`go_desktop()` already handle
+  this by freeing a pipe (disabling one output) *before* enabling the next, so the live
+  output count never exceeds 3 at once — if your GPU's limit is lower, you may need to
+  adjust the order/grouping further.
+- **A display name (`DP-x`) stops being found** (`Output with name or uuid DP-x not found`
+  in the logs) → DisplayPort/HDMI connector numbering can shift after a reboot, cable
+  change, or swapped monitor. Re-run `kscreen-doctor -o` (and `ddcutil detect` to match
+  connector → physical monitor by EDID) and update `DESKTOP_SCREENS`/`SCREEN_PRIORITIES`/`TV`.
 
 ## Uninstall
 
@@ -169,7 +181,10 @@ journalctl --user -u bigpicture-screens.service -f
 A systemd user service runs a loop that, every 2 seconds:
 
 1. checks whether the `Steam Big Picture Mode` window is visible (via `kdotool`);
-2. switches displays (`kscreen-doctor`) + audio (`wpctl set-default`) based on state;
+2. switches displays (`kscreen-doctor`) + audio (`wpctl set-default`) based on state,
+   enabling/disabling outputs one at a time in an order that never asks the GPU to drive
+   more than 3 simultaneous active outputs (see Troubleshooting), then verifies the switch
+   actually stuck via `kscreen-doctor -j` and retries next cycle if not;
 3. applies a hysteresis to ignore brief disappearances of Big Picture;
 4. monitors Bluetooth headset connect/disconnect to give it audio priority.
 
