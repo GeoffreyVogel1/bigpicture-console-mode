@@ -101,10 +101,19 @@ pick_audio() {
 # than leaving a screen off with nothing to bring it back.
 go_desktop() {
     local o
-    for o in "${DESKTOP_SCREENS[@]}"; do kscreen-doctor output.$o.enable; done
-    sleep 1
+    # Same 3-output pipe limit as go_bigpicture(), mirrored: enable
+    # desktop screens up to the budget while $TV is still on, then free
+    # its pipe before enabling the last one.
+    for o in "${DESKTOP_SCREENS[@]:0:2}"; do
+        kscreen-doctor output.$o.enable
+        sleep 1
+    done
     kscreen-doctor output.$TV.disable
     sleep 1
+    for o in "${DESKTOP_SCREENS[@]:2}"; do
+        kscreen-doctor output.$o.enable
+        sleep 1
+    done
     if ! desktop_applied; then
         echo "go_desktop: switch didn't stick yet, will retry" >&2
         return 1
@@ -215,9 +224,19 @@ go_bigpicture() {
         echo "go_bigpicture: $TV not connected yet, will retry" >&2
         return 1
     fi
+    # This GPU can only drive 3 outputs at once, so enabling $TV while all
+    # of DESKTOP_SCREENS are still active gets rejected outright ("driver
+    # rejected the output configuration"). Free a pipe first by disabling
+    # one desktop screen, then enable the TV, then disable the rest --
+    # never asking for more than 3 live outputs at a time.
+    kscreen-doctor output.${DESKTOP_SCREENS[0]}.disable
+    sleep 1
     kscreen-doctor output.$TV.enable
     sleep 1
-    for o in "${DESKTOP_SCREENS[@]}"; do kscreen-doctor output.$o.disable; done
+    for o in "${DESKTOP_SCREENS[@]:1}"; do
+        kscreen-doctor output.$o.disable
+        sleep 1
+    done
     if ! bigpicture_applied; then
         echo "go_bigpicture: switch didn't stick yet, will retry" >&2
         return 1
